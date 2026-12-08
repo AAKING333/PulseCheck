@@ -1,0 +1,78 @@
+name: pulsecheck
+
+# Local development stack: Flask API + in-process APScheduler, PostgreSQL 16.
+# The Android app is NOT a container — it runs on an emulator or a device and
+# reaches this stack over 10.0.2.2:5000 (emulator) or <host-LAN-IP>:5000.
+# See docs/architecture.md §6.
+
+services:
+  database:
+    image: postgres:16-alpine
+    container_name: pulsecheck-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-pulsecheck}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-pulsecheck}
+      # Keep the cluster in a subdirectory so the named volume is tidy.
+      PGDATA: /var/lib/postgresql/data/pgdata
+    ports:
+      # Bound to loopback: the database is never reachable from the LAN.
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - pulsecheck_net
+    healthcheck:
+      test:
+        ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-pulsecheck} -d ${POSTGRES_DB:-pulsecheck}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: pulsecheck-api
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      FLASK_ENV: ${FLASK_ENV:-development}
+      ENABLE_SCHEDULER: ${ENABLE_SCHEDULER:-true}
+      # Override the host-oriented .env value with the Compose service name.
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-pulsecheck}:${POSTGRES_PASSWORD}@database:5432/${POSTGRES_DB:-pulsecheck}
+    depends_on:
+      database:
+        condition: service_healthy
+    ports:
+      # Published on all interfaces so a physical phone on the LAN can reach it.
+      # Windows Firewall may need an inbound allow rule for TCP 5000.
+      - "5000:5000"
+    volumes:
+      # Bind-mount source for fast local iteration. Dependencies live outside
+      # /app (installed into site-packages), so they are not shadowed.
+      - ./backend:/app
+    networks:
+      - pulsecheck_net
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/healthz', timeout=3)\"",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+volumes:
+  pgdata:
+    name: pulsecheck_pgdata
+
+networks:
+  pulsecheck_net:
+    name: pulsecheck_net
+    driver: bridge

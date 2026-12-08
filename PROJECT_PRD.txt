@@ -1,0 +1,153 @@
+﻿PULSECHECK — PRODUCT REQUIREMENTS DOCUMENT (PRD)
+Version: 0.1 — Initial handoff
+Prepared: 2026-12-08
+Workspace: C:\PulseCheck
+Status: Proposed product requirements; implementation has not started
+
+1. PRODUCT SUMMARY
+PulseCheck is a mobile-first website and API monitoring system. A user adds endpoints to monitor, sees whether they are available, reviews response times and uptime, and receives a clear record of downtime incidents.
+
+The intended product consists of:
+- An Android mobile application built with Flutter.
+- A REST API and monitoring service built with Flask.
+- PostgreSQL for durable application and monitoring data.
+- Docker Compose for local backend/database development. Whether it also builds the Android APK is undecided.
+
+The Android application runs on an emulator or physical device. A container may build an APK, but does not run the Android app as a phone service.
+
+2. PROBLEM AND PRODUCT GOAL
+People responsible for websites and APIs need a simple way to know when monitored services stop responding and to understand their availability over time. PulseCheck should provide a single mobile interface for registering endpoints, checking current status, and examining historical monitoring results.
+
+Product goal: deliver a usable Android MVP that can securely manage a user's monitored targets and present trustworthy availability, response-time, and incident information produced by backend checks.
+
+3. USERS AND PRIMARY NEEDS
+Primary user: an individual or small team member who owns or operates websites/APIs.
+Needs:
+- Add and manage URLs they want monitored.
+- Quickly see current availability.
+- Understand when a target failed and when it recovered.
+- Review response times and uptime for a selected time window.
+- Use the system without exposing account credentials or target data to other users.
+
+4. MVP SCOPE
+Included:
+- User registration, login, and logout.
+- Create, list, view, edit, enable/disable, and delete monitored targets.
+- HTTP(S) availability checks executed by the backend, not by the mobile app.
+- Configurable check interval and request timeout within supported server limits (exact bounds to be decided).
+- Current/most recent status and check time for each target.
+- Per-target history of check outcomes and response times.
+- Uptime summary over a selected supported period.
+- Downtime incident records with start, end/recovery time, and duration where known.
+- Loading, empty, error, and offline states in the app.
+- Local development setup and configuration documentation.
+
+Not in the first MVP unless explicitly agreed: push/email/SMS alert delivery, teams and shared access, billing, public status pages, advanced alert rules, multi-region checks, custom scripts, arbitrary TCP/UDP monitoring, and web/desktop clients.
+
+5. FUNCTIONAL REQUIREMENTS
+FR-1 Accounts and access
+- A user can register and authenticate.
+- Protected API resources are scoped to the authenticated user.
+- A user cannot read, change, or delete another user's targets or monitoring data.
+- Logout removes or invalidates locally stored authentication state as appropriate to the selected auth design.
+
+FR-2 Target management
+- A user can register an HTTP or HTTPS URL and a human-readable name.
+- The system validates supported URL formats and rejects unsupported schemes.
+- A user can see their targets and each target's latest known status.
+- A user can update target details, pause/resume monitoring, and delete a target.
+- The UI communicates when a target has no check history yet.
+
+FR-3 Monitoring
+- The backend checks enabled targets according to their configured schedule.
+- Each completed check records target, start/completion time, outcome, response time when measurable, and a useful failure category/details.
+- Checks use bounded timeouts and must not wait indefinitely for a target.
+- A failed check is distinguishable from a successful HTTP response. Exact HTTP status success policy, retry rules, and treatment of redirects are open decisions.
+- The mobile application does not perform scheduled checks in the background; it requests stored status/history from the API.
+
+FR-4 Status, history, and uptime
+- The app displays the latest known result and its timestamp.
+- The app displays historical check results and response times for a target.
+- The app displays uptime for a defined time range using a documented calculation.
+- The app displays incident start, recovery (when recovered), and duration.
+- Uptime calculation, data retention, aggregation, and timezone display rules must be documented before implementation.
+
+FR-5 API and persistence
+- The REST API validates input and returns consistent error responses.
+- PostgreSQL stores accounts, targets, checks, and incidents with appropriate ownership relationships and indexes.
+- Secrets and environment-specific settings are configured outside source control.
+- API endpoints and request/response shapes are documented for the mobile client.
+
+FR-6 Client experience
+- Main navigation exposes the target list and account/session actions.
+- Target detail exposes status, history, uptime, and incident information.
+- User actions provide success/failure feedback and prevent accidental ambiguity around destructive deletion.
+- The app handles unavailable API/network conditions without displaying stale data as current.
+
+6. NON-FUNCTIONAL REQUIREMENTS
+- Security: hash passwords using a current standard library approach; protect credentials/tokens in transit and at rest where applicable; validate all input; avoid logging secrets; enforce ownership at the API/data layer.
+- Reliability: monitoring failures and scheduler restarts must not silently corrupt history; the scheduling design must avoid duplicate overlapping checks for one target unless explicitly intended.
+- Performance: target list and summary views should remain responsive for a reasonable MVP account size. Establish measurable load targets before launch.
+- Maintainability: keep mobile client, API, scheduling, and persistence responsibilities understandable and documented.
+- Portability: provide reproducible local development instructions for Windows where practical, using Docker Compose for backend/database if selected.
+- Privacy: collect only necessary account and monitoring data; define retention and deletion behavior.
+
+7. CORE DATA CONCEPTS (PROPOSED)
+- User: identity and authentication data.
+- MonitoredTarget: owner, name, URL, enabled state, interval, timeout, and timestamps.
+- CheckResult: target, outcome, status code if available, response time, checked time, and failure detail/category.
+- Incident: target, start time, optional recovery time, and derived/stored duration.
+
+This is a conceptual model only. Field types, constraints, retention, and incident state transitions remain for architecture design.
+
+8. SUCCESS / ACCEPTANCE CRITERIA FOR MVP
+- A new user can create an account, sign in, add a valid HTTP(S) target, and see it in their list.
+- An enabled target is checked by the backend without the mobile app being open.
+- The user can see a fresh latest result and its timestamp, including a useful failure result for an unreachable target.
+- The user can inspect historical results and response times.
+- The user can view uptime and incident information with calculation rules documented and internally consistent.
+- Pausing a target stops future scheduled checks; resuming restarts them.
+- Target data and history cannot be accessed by a different account.
+- Invalid input and API/network failures produce understandable feedback.
+- A developer can configure and start the backend/database using documented steps; the app can be configured to reach the API from an emulator/device.
+
+9. OUT OF SCOPE / GUARDRAILS
+- Do not represent this as a production-ready uptime guarantee or multi-region monitoring service.
+- Do not claim alert delivery until a notification channel is implemented and validated.
+- Do not place real secrets in .env.example, source control, screenshots, or documentation.
+- Avoid unnecessary dependency downloads/upgrades; inspect installed tooling first because internet connectivity may be unreliable.
+- Avoid generating a large volume of application code before agreeing on key architecture choices.
+
+10. OPEN DECISIONS TO RESOLVE BEFORE SUBSTANTIAL IMPLEMENTATION
+1. Authentication mechanism, token/session lifetime, refresh behavior, and secure client storage.
+2. Monitoring scheduler/worker architecture: integrated process or separate worker; persistence and recovery of scheduled work.
+3. Check interval and timeout bounds; HTTP success policy; redirects, retries, and incident open/close rules.
+4. Uptime formula, reporting windows, check retention, incident retention, and timezone display.
+5. API route/version conventions and response/error format.
+6. Local networking approach for Android emulator and physical device to reach the host API.
+7. Docker Compose service layout: backend and database, plus optional worker; APK build container is optional and not an app runtime.
+8. Deployment target and operational requirements (TLS, backups, migrations, health checks, logs).
+9. Whether MVP includes notifications or multi-user/team features; current default is no.
+
+11. ENVIRONMENT AND PROJECT STATUS
+Workspace root: C:\PulseCheck
+Existing directories: backend\, database\, docs\, mobile\, .idea\
+Existing root files: .env.example, .gitignore, docker-compose.yml, PROJECT_CONTEXT_HANDOFF.txt, PROJECT_RULES.md, README.md.
+At handoff these scaffold files were empty except PROJECT_CONTEXT_HANDOFF.txt; the subdirectories contained no application implementation. Inspect current files before assuming this remains true.
+
+Previously verified environment (see PROJECT_CONTEXT_HANDOFF.txt for detail):
+- Flutter 3.50.x and Dart 3.14.x installed at C:\src\flutter.
+- Android Studio and Android SDK installed; Android licenses accepted.
+- Docker 29.10.x and Docker Compose 5.8.x installed.
+- Git installed; repository initialization was not verified.
+- No Android emulator/device was connected in the reported Flutter Doctor output.
+- Flutter project creation in the agent shell stalled. The handoff asks the user to run flutter create in their own PowerShell; confirm whether it has since been completed before proceeding.
+
+12. RECOMMENDED NEXT STEPS FOR THE IMPLEMENTING AGENT
+1. Read PROJECT_CONTEXT_HANDOFF.txt and inspect the current workspace/status.
+2. Confirm whether the Flutter scaffold exists now; do not repeat initialization blindly.
+3. Present the architecture choices from section 10 in a concise decision proposal and explain tradeoffs before writing substantial code.
+4. Once agreed, document the selected design in docs/ and implement in small vertical slices: API/database foundation, one monitoring path, then mobile integration.
+5. Keep README and configuration examples aligned with actual behavior. Do not describe unimplemented features as available.
+
+END OF PRD

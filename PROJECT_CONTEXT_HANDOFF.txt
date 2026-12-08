@@ -1,0 +1,121 @@
+PULSECHECK — PROJECT CONTEXT HANDOFF
+Prepared: 2026-12-07
+Workspace: C:\PulseCheck
+
+PURPOSE
+This file gives a new AI coding agent enough context to continue the PulseCheck project without repeating environment discovery or assuming work already done.
+
+PROJECT GOAL
+PulseCheck is a mobile website and API monitoring system. The planned Android application should let a user register websites and APIs, monitor availability, inspect response times, view uptime statistics, and track downtime incidents.
+
+Intended major components:
+- Flutter Android mobile application
+- Flask REST API and monitoring scheduler
+- PostgreSQL database
+- Docker Compose for backend/database and possibly a Flutter APK build service
+
+The APK itself runs on an Android emulator or physical phone, not inside Docker. A prior discussion described three Docker services as Flutter build/frontend, Flask backend, and PostgreSQL; this service layout has not yet been implemented or validated. Keep clear the distinction between a container that builds an APK and the Android app running on a device.
+
+WORKING PRINCIPLES / USER PREFERENCES
+- The user wants to make and understand architectural decisions. AI assistance should explain what is being built, why, and how components communicate.
+- Avoid generating a large amount of code before important architecture decisions are made.
+- Internet connectivity has been described as unreliable. Avoid unnecessary downloads and dependencies; check what is already installed first.
+- The first milestone was environment verification before writing application code.
+- Do not install random dependencies or upgrade tools without a clear need.
+- The user has authorized moving forward after environment verification; Flutter project initialization was attempted but did not complete from the agent's shell.
+- Continue with clear, concrete steps and explain any tool limitation. Do not ask the user to repeat checks already completed.
+
+WORKSPACE / EXISTING FILES
+The user created this structure under C:\PulseCheck:
+- mobile\
+- backend\
+- database\
+- docs\
+- docker-compose.yml
+- .env.example
+- .gitignore
+- PROJECT_RULES.md
+- README.md
+
+At last inspection, these root files were zero bytes:
+- .env.example
+- .gitignore
+- docker-compose.yml
+- PROJECT_RULES.md
+- README.md
+
+The backend, database, docs, and mobile directories were empty. An .idea directory exists at the root now (likely created/opened by Android Studio); it was not in the user's original tree output. Inspect before changing it. Git is installed, but whether git init has been run was not checked. Do not assume this is an initialized Git repository.
+
+ENVIRONMENT CHECKS COMPLETED
+Windows:
+- Windows 11, version 25H2, build 26200.9974
+- Locale en-PK
+
+Flutter / Dart:
+- Flutter is installed at C:\src\flutter
+- where.exe flutter returned:
+  C:\src\flutter\bin\flutter
+  C:\src\flutter\bin\flutter.bat
+- Flutter Doctor initially reported Flutter 3.50.1 / Dart 3.14.0.
+- Latest supplied flutter doctor -v reported Flutter 3.50.2, Dart 3.14.2, stable channel. The SDK appears to have changed between those checks; do not intentionally run an upgrade.
+- Chrome is available.
+- Visual Studio is not installed. This is only required for Windows desktop app builds and does not block Android development.
+
+Android:
+- Android Studio is installed.
+- Android SDK location: C:\Users\zali4\AppData\Local\Android\sdk
+- Android SDK version reported: 36.1.0
+- Emulator version: 36.4.9.0
+- Platform reported by Flutter Doctor: android-37.0; build-tools 36.1.0
+- Java is available via Android Studio's bundled JBR:
+  C:\Program Files\Android\Android Studio\jbr\bin\java
+  Java version: OpenJDK Runtime Environment 25.0.3+
+- where.exe java did not find Java on PATH, but Flutter Doctor successfully found Android Studio's bundled JDK.
+- where.exe adb did not find adb on PATH. This does not necessarily mean platform-tools are absent; path existence was not checked.
+- Android SDK Command-line Tools were initially missing. User installed components using Android Studio SDK Manager.
+- flutter doctor --android-licenses completed. Flutter Doctor now reports all Android licenses accepted and Android toolchain OK.
+- Flutter Doctor currently shows three connected targets: Windows, Chrome, Edge. No Android emulator or physical device was connected in the supplied output.
+- flutter doctor -v has only one remaining warning: Visual Studio not installed (not required for Android).
+
+Docker:
+- Docker version 29.10.1, build c48360f
+- Docker Compose version v5.8.1
+- docker image ls reported only hello-world:latest (no backend/database images checked or present at that point).
+- Docker and Compose are available. No Compose services have been created or run.
+
+Git:
+- Git 2.53.0.windows.2 is installed.
+- Git repository initialization/status has not been verified.
+
+CURRENT STATE / BLOCKER
+After confirming the Android toolchain was ready, the agent attempted to initialize the Flutter Android project inside C:\PulseCheck\mobile with:
+  flutter create --org com.pulsecheck --project-name pulsecheck --platforms android .
+and then with --no-pub and verbose options.
+
+Those Flutter commands hung without output when launched through the agent's workspace shell. Even flutter --version hung from that shell. The attempts were stopped. A directory listing confirmed mobile\ remained empty, so no Flutter project was created by those attempts. This appears specific to the agent shell/tool execution; the user successfully runs Flutter commands in their own PowerShell. Do not assume Flutter itself is broken, as the user's Flutter Doctor succeeded.
+
+NEXT STEP
+Ask the user to run the following command in their own PowerShell (if they have not already done so), then request/preserve its output:
+  cd C:\PulseCheck\mobile
+  flutter create --no-pub --org com.pulsecheck --project-name pulsecheck --platforms android .
+
+The --no-pub flag avoids dependency resolution during project scaffolding. After creation, inspect generated files and explain the package identifier choice (com.pulsecheck.pulsecheck follows Flutter's --org plus project name behavior; confirm/change before first release if desired). Avoid adding packages or running tests unless asked. Then continue architecture planning and implementation in small understandable milestones.
+
+IMPORTANT ARCHITECTURE DECISIONS STILL OPEN
+No application architecture has been implemented yet. Discuss and document before building significant code:
+- How the mobile app authenticates and communicates with the Flask API.
+- Monitoring check scheduling and execution model (API process vs separate worker/scheduler).
+- PostgreSQL data model for users, monitored targets, checks, and downtime incidents.
+- Health checks, timeout/retry policy, and definition of uptime/response time.
+- Whether Docker Compose includes only backend/database or also a dedicated APK build container.
+- Local development networking between Android emulator/device and backend.
+- Secret/config management through .env.example; never commit real credentials.
+- Deployment and security choices.
+
+STATUS SUMMARY
+Environment verification: complete.
+Project folder tree: complete.
+Flutter Android project: not yet initialized.
+Backend, database, Compose services, architecture docs, and application code: not started.
+No builds, tests, emulator runs, database initialization, or container runs have been performed.
+
