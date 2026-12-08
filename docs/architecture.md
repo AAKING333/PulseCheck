@@ -149,7 +149,7 @@ Indexes / constraints:
 | `status_code` | `SMALLINT` | `NULL` (absent on DNS/timeout/TLS failures) |
 | `response_time_ms` | `INTEGER` | `NULL`, `CHECK (response_time_ms >= 0)` — absent when no response was received |
 | `outcome` | `VARCHAR(32)` | `NOT NULL`, `CHECK (outcome IN ('up','http_error','timeout','dns_error','connection_error','tls_error','redirect_error','internal_error'))` |
-| `failure_detail` | `TEXT` | `NULL`, truncated to 500 chars by the writer (never secrets, never full headers) |
+| `failure_reason` | `TEXT` | `NULL`, truncated to 500 chars by the writer (never secrets, never full headers) |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` — ingestion time |
 
 Indexes:
@@ -166,6 +166,7 @@ Indexes:
 | `target_id` | `UUID` | `NOT NULL`, FK → `monitored_targets(id)` `ON DELETE CASCADE` |
 | `started_at` | `TIMESTAMPTZ` | `NOT NULL` — `checked_at` of the first failing check |
 | `resolved_at` | `TIMESTAMPTZ` | `NULL`, `CHECK (resolved_at IS NULL OR resolved_at >= started_at)` |
+| `duration_seconds` | `INTEGER` | `NULL`, `CHECK (duration_seconds IS NULL OR duration_seconds >= 0)` — set when the incident is resolved; `NULL` while open |
 | `cause` | `VARCHAR(32)` | `NOT NULL` — `outcome` of the first failing check |
 | `last_error` | `TEXT` | `NULL` — most recent failure detail while open |
 | `opening_check_id` | `BIGINT` | `NULL`, FK → `check_results(id)` `ON DELETE SET NULL` |
@@ -177,7 +178,7 @@ Indexes / constraints:
 
 - `UNIQUE INDEX incidents_one_open_per_target ON incidents (target_id) WHERE resolved_at IS NULL` — **the** invariant: at most one open incident per target. Enforced by the database, not just by application logic.
 - `INDEX (target_id, started_at DESC)` — incident list per target.
-- Duration is **not stored**. It is computed at read time as `COALESCE(resolved_at, now()) - started_at`, so an open incident's duration is always current and cannot drift.
+- `duration_seconds` is stored as an explicit nullable integer. It is populated on resolution (`resolved_at - started_at`, whole seconds) and remains `NULL` for open incidents. Clients may also compute live duration for open incidents from `started_at`.
 
 ### 2.6 Referential summary
 
@@ -315,7 +316,7 @@ Query: `from`, `to` (RFC 3339, default `to = now`, `from = to − 24h`, max rang
     "checks": [
       { "id": 10432, "checked_at": "…", "finished_at": "…", "is_up": true,
         "status_code": 200, "response_time_ms": 182, "outcome": "up",
-        "failure_detail": null }
+        "failure_reason": null }
     ]
   },
   "meta": { "next_cursor": "eyJ0cyI6…", "has_more": true, "limit": 50 }
@@ -489,7 +490,7 @@ State machine per target, evaluated inside the write transaction:
        └────────── closing ────────  (stay) RESOLVED
 ```
 
-- **Open:** if the check failed and no open incident exists → insert one with `started_at = checked_at`, `cause = outcome`, `last_error = failure_detail`, `opening_check_id = result.id`.
+- **Open:** if the check failed and no open incident exists → insert one with `started_at = checked_at`, `cause = outcome`, `last_error = failure_reason`, `opening_check_id = result.id`.
 - **Continue:** if failed and an incident is open → update `last_error` and `updated_at` only. No new row.
 - **Resolve:** if the check succeeded and an incident is open → set `resolved_at = finished_at`, `resolving_check_id = result.id`, `last_error` unchanged.
 - There is **no flap suppression** in the MVP: one failing check opens an incident, one succeeding check closes it. A target with a 5-minute interval therefore produces incidents on a 5-minute granularity. (Post-MVP: `FAILURES_TO_OPEN` / `SUCCESSES_TO_CLOSE` thresholds.)

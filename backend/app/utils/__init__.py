@@ -1,0 +1,1 @@
+"""Shared utilities (security, auth helpers)."""
