@@ -1,0 +1,16 @@
+# This file configures the analyzer, which statically analyzes Dart code to
+# check for errors, warnings, and lints.
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  exclude:
+    - build/**
+    - android/**
+  errors:
+    # Flutter 3.50/Dart 3.14 SDK in this workspace emits this as an info-level
+    # deprecation for material.dart; suppress to keep analysis signal clean.
+    deprecated_member_use: ignore
+
+linter:
+  rules:
+    # prefer_single_quotes: true
