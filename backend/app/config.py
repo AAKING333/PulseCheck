@@ -1,4 +1,4 @@
-"""Environment-driven configuration.
+﻿"""Environment-driven configuration.
 
 Every runtime parameter is read from the environment. `.env` is loaded for local
 development (it is gitignored); in Docker the environment is injected by Compose.
@@ -24,6 +24,15 @@ def _env_bool(name: str, default: bool) -> bool:
     return raw.strip().lower() in {"1", "true", "yes", "on"}
 
 
+def _normalize_database_url(raw: str) -> str:
+    # Render/Heroku-style URLs may use postgres://; SQLAlchemy + psycopg expects postgresql+psycopg://
+    if raw.startswith("postgres://"):
+        return "postgresql+psycopg://" + raw[len("postgres://") :]
+    if raw.startswith("postgresql://") and "+" not in raw.split("://", 1)[0]:
+        return "postgresql+psycopg://" + raw[len("postgresql://") :]
+    return raw
+
+
 class Config:
     """Base configuration. Values are safe local-dev defaults unless overridden."""
 
@@ -34,9 +43,11 @@ class Config:
     TESTING = False
 
     # Database
-    SQLALCHEMY_DATABASE_URI = os.getenv(
-        "DATABASE_URL",
-        "postgresql+psycopg://pulsecheck:pulsecheck_dev_pw@localhost:5432/pulsecheck",
+    SQLALCHEMY_DATABASE_URI = _normalize_database_url(
+        os.getenv(
+            "DATABASE_URL",
+            "postgresql+psycopg://pulsecheck:pulsecheck_dev_pw@localhost:5432/pulsecheck",
+        )
     )
     SQLALCHEMY_TRACK_MODIFICATIONS = False
     SQLALCHEMY_ENGINE_OPTIONS = {
@@ -75,8 +86,10 @@ class Config:
 class TestConfig(Config):
     TESTING = True
     DEBUG = False
-    SQLALCHEMY_DATABASE_URI = os.getenv(
-        "TEST_DATABASE_URL",
-        "postgresql+psycopg://pulsecheck:pulsecheck_dev_pw@localhost:5432/pulsecheck_test",
+    SQLALCHEMY_DATABASE_URI = _normalize_database_url(
+        os.getenv(
+            "TEST_DATABASE_URL",
+            "postgresql+psycopg://pulsecheck:pulsecheck_dev_pw@localhost:5432/pulsecheck_test",
+        )
     )
     ENABLE_SCHEDULER = False

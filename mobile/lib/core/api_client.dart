@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -21,17 +21,65 @@ class ApiException implements Exception {
 }
 
 class ApiClient {
-  ApiClient({http.Client? httpClient, SecureStorage? storage})
+  ApiClient({http.Client? httpClient, SecureStorage? storage, String? baseUrl})
       : _http = httpClient ?? http.Client(),
-        _storage = storage ?? SecureStorage();
+        _storage = storage ?? SecureStorage(),
+        _baseUrlOverride = baseUrl;
+
+  static String _sharedBaseUrl = AppConfig.apiBaseUrl;
+  static bool _loadedSavedBaseUrl = false;
 
   final http.Client _http;
   final SecureStorage _storage;
+  final String? _baseUrlOverride;
+
+  String get baseUrl => _baseUrlOverride ?? _sharedBaseUrl;
+
+  static String get sharedBaseUrl => _sharedBaseUrl;
+
+  static void setSharedBaseUrl(String value) {
+    _sharedBaseUrl = AppConfig.normalizeApiBaseUrl(value);
+  }
+
+  static void resetSharedBaseUrl(String value) {
+    _sharedBaseUrl = AppConfig.normalizeApiBaseUrl(value);
+  }
+
+  Future<void> loadSavedBaseUrl() async {
+    if (_loadedSavedBaseUrl) return;
+    final saved = await _storage.readApiBaseUrl();
+    if (saved != null && saved.trim().isNotEmpty) {
+      try {
+        _sharedBaseUrl = AppConfig.normalizeApiBaseUrl(saved);
+      } catch (_) {
+        // Keep default if saved value is invalid.
+      }
+    }
+    _loadedSavedBaseUrl = true;
+  }
+
+  Future<void> persistBaseUrl(String value) async {
+    final normalized = AppConfig.normalizeApiBaseUrl(value);
+    _sharedBaseUrl = normalized;
+    _loadedSavedBaseUrl = true;
+    await _storage.saveApiBaseUrl(normalized);
+  }
+
+  static Future<void> persistSharedBaseUrl(SecureStorage storage, String value) async {
+    final normalized = AppConfig.normalizeApiBaseUrl(value);
+    _sharedBaseUrl = normalized;
+    _loadedSavedBaseUrl = true;
+    await storage.saveApiBaseUrl(normalized);
+  }
+
+  static Future<void> clearSavedBaseUrl(SecureStorage storage) async {
+    _sharedBaseUrl = AppConfig.apiBaseUrl;
+    _loadedSavedBaseUrl = true;
+    await storage.clearApiBaseUrl();
+  }
 
   Uri _uri(String path) {
-    final base = AppConfig.apiBaseUrl.endsWith('/')
-        ? AppConfig.apiBaseUrl.substring(0, AppConfig.apiBaseUrl.length - 1)
-        : AppConfig.apiBaseUrl;
+    final base = baseUrl.endsWith('/') ? baseUrl.substring(0, baseUrl.length - 1) : baseUrl;
     final cleanPath = path.startsWith('/') ? path : '/$path';
     return Uri.parse('$base$cleanPath');
   }
@@ -75,6 +123,7 @@ class ApiClient {
     bool auth = false,
   }) async {
     try {
+      await loadSavedBaseUrl();
       final uri = _uri(path);
       final headers = await _headers(auth: auth);
       final encodedBody = body == null ? null : jsonEncode(body);
@@ -108,12 +157,14 @@ class ApiClient {
       return _handleResponse(response);
     } on SocketException {
       throw const ApiException(
-        'Cannot reach the server. Check your connection and API URL.',
+        'Cannot reach the server. Check Server URL and connection.',
       );
     } on TimeoutException {
       throw const ApiException('Request timed out. Please try again.');
     } on http.ClientException {
       throw const ApiException('Network error. Please try again.');
+    } on FormatException catch (e) {
+      throw ApiException(e.message);
     } on ApiException {
       rethrow;
     } catch (_) {

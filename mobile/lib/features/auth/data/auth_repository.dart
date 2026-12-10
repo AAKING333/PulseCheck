@@ -1,4 +1,4 @@
-import '../../../core/api_client.dart';
+﻿import '../../../core/api_client.dart';
 import '../../../core/secure_storage.dart';
 
 class AuthUser {

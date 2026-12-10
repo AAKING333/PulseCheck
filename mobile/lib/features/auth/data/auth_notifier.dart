@@ -1,7 +1,15 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+﻿import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api_client.dart';
+import '../../../core/config.dart';
+import '../../../core/secure_storage.dart';
 import 'auth_repository.dart';
+
+final authRepositoryProvider = Provider<AuthRepository>((ref) {
+  return AuthRepository();
+});
+
+final authNotifierProvider = NotifierProvider<AuthNotifier, AuthState>(AuthNotifier.new);
 
 enum AuthStatus { unauthenticated, authenticating, authenticated, error }
 
@@ -9,57 +17,108 @@ class AuthState {
   final AuthStatus status;
   final AuthUser? user;
   final String? message;
+  final String apiBaseUrl;
 
   const AuthState({
     required this.status,
     this.user,
     this.message,
+    required this.apiBaseUrl,
   });
 
-  const AuthState.unauthenticated({String? message})
-      : this(status: AuthStatus.unauthenticated, message: message);
+  factory AuthState.initial() => const AuthState(
+        status: AuthStatus.unauthenticated,
+        apiBaseUrl: AppConfig.apiBaseUrl,
+      );
 
-  const AuthState.authenticating()
-      : this(status: AuthStatus.authenticating);
-
-  const AuthState.authenticated(AuthUser user)
-      : this(status: AuthStatus.authenticated, user: user);
-
-  const AuthState.error(String message)
-      : this(status: AuthStatus.error, message: message);
-
-  bool get isAuthenticated => status == AuthStatus.authenticated;
   bool get isLoading => status == AuthStatus.authenticating;
+
+  AuthState copyWith({
+    AuthStatus? status,
+    AuthUser? user,
+    String? message,
+    String? apiBaseUrl,
+    bool clearMessage = false,
+    bool clearUser = false,
+  }) {
+    return AuthState(
+      status: status ?? this.status,
+      user: clearUser ? null : (user ?? this.user),
+      message: clearMessage ? null : (message ?? this.message),
+      apiBaseUrl: apiBaseUrl ?? this.apiBaseUrl,
+    );
+  }
 }
 
-class AuthNotifier extends StateNotifier<AuthState> {
-  AuthNotifier(this._repository) : super(const AuthState.unauthenticated());
+class AuthNotifier extends Notifier<AuthState> {
+  final SecureStorage _storage = const SecureStorage();
+  late final AuthRepository _repo;
 
-  final AuthRepository _repository;
+  @override
+  AuthState build() {
+    _repo = ref.read(authRepositoryProvider);
+    return AuthState.initial();
+  }
+
+  Future<void> loadApiBaseUrl() async {
+    final saved = await _storage.readApiBaseUrl();
+    if (saved == null || saved.trim().isEmpty) {
+      ApiClient.resetSharedBaseUrl(AppConfig.apiBaseUrl);
+      state = state.copyWith(apiBaseUrl: AppConfig.apiBaseUrl);
+      return;
+    }
+    try {
+      final normalized = AppConfig.normalizeApiBaseUrl(saved);
+      ApiClient.resetSharedBaseUrl(normalized);
+      state = state.copyWith(apiBaseUrl: normalized);
+    } catch (_) {
+      ApiClient.resetSharedBaseUrl(AppConfig.apiBaseUrl);
+      state = state.copyWith(apiBaseUrl: AppConfig.apiBaseUrl);
+    }
+  }
+
+  Future<void> updateApiBaseUrl(String value) async {
+    final normalized = AppConfig.normalizeApiBaseUrl(value);
+    await ApiClient.persistSharedBaseUrl(_storage, normalized);
+    state = state.copyWith(apiBaseUrl: normalized, clearMessage: true);
+  }
+
+  Future<void> resetApiBaseUrl() async {
+    await ApiClient.clearSavedBaseUrl(_storage);
+    state = state.copyWith(apiBaseUrl: AppConfig.apiBaseUrl, clearMessage: true);
+  }
 
   Future<void> restoreSession() async {
     try {
-      final session = await _repository.restoreSession();
+      await loadApiBaseUrl();
+      final session = await _repo.restoreSession();
       if (session == null) {
-        state = const AuthState.unauthenticated();
+        state = state.copyWith(status: AuthStatus.unauthenticated, clearUser: true, clearMessage: true);
+        return;
+      }
+      state = state.copyWith(status: AuthStatus.authenticated, user: session.user, clearMessage: true);
+    } on ApiException catch (e) {
+      if (e.isUnauthorized) {
+        await _repo.logout();
+        state = state.copyWith(status: AuthStatus.unauthenticated, clearUser: true, clearMessage: true);
       } else {
-        state = AuthState.authenticated(session.user);
+        // Keep user on login screen but show a friendly error for transient issues.
+        state = state.copyWith(status: AuthStatus.error, message: e.message, clearUser: true);
       }
     } catch (_) {
-      // Offline/unavailable API during bootstrap should not trap the user.
-      state = const AuthState.unauthenticated();
+      state = state.copyWith(status: AuthStatus.unauthenticated, clearUser: true, clearMessage: true);
     }
   }
 
   Future<void> login({required String email, required String password}) async {
-    state = const AuthState.authenticating();
+    state = state.copyWith(status: AuthStatus.authenticating, clearMessage: true);
     try {
-      final session = await _repository.login(email: email, password: password);
-      state = AuthState.authenticated(session.user);
+      final session = await _repo.login(email: email, password: password);
+      state = state.copyWith(status: AuthStatus.authenticated, user: session.user, clearMessage: true);
     } on ApiException catch (e) {
-      state = AuthState.error(e.message);
+      state = state.copyWith(status: AuthStatus.error, message: e.message, clearUser: true);
     } catch (_) {
-      state = const AuthState.error('Sign in failed. Please try again.');
+      state = state.copyWith(status: AuthStatus.error, message: 'Sign in failed. Please try again.', clearUser: true);
     }
   }
 
@@ -68,37 +127,27 @@ class AuthNotifier extends StateNotifier<AuthState> {
     required String password,
     String? displayName,
   }) async {
-    state = const AuthState.authenticating();
+    state = state.copyWith(status: AuthStatus.authenticating, clearMessage: true);
     try {
-      final session = await _repository.register(
-        email: email,
-        password: password,
-        displayName: displayName,
-      );
-      state = AuthState.authenticated(session.user);
+      final session = await _repo.register(email: email, password: password, displayName: displayName);
+      state = state.copyWith(status: AuthStatus.authenticated, user: session.user, clearMessage: true);
     } on ApiException catch (e) {
-      state = AuthState.error(e.message);
+      state = state.copyWith(status: AuthStatus.error, message: e.message, clearUser: true);
     } catch (_) {
-      state = const AuthState.error('Registration failed. Please try again.');
+      state = state.copyWith(status: AuthStatus.error, message: 'Registration failed. Please try again.', clearUser: true);
     }
   }
 
   Future<void> logout() async {
-    await _repository.logout();
-    state = const AuthState.unauthenticated();
+    await _repo.logout();
+    state = state.copyWith(status: AuthStatus.unauthenticated, clearUser: true, clearMessage: true);
   }
 
   void clearError() {
     if (state.status == AuthStatus.error) {
-      state = AuthState.unauthenticated(message: state.message);
+      state = state.copyWith(status: AuthStatus.unauthenticated, clearMessage: true);
+    } else {
+      state = state.copyWith(clearMessage: true);
     }
   }
 }
-
-final authRepositoryProvider = Provider<AuthRepository>((ref) {
-  return AuthRepository();
-});
-
-final authNotifierProvider = StateNotifierProvider<AuthNotifier, AuthState>((ref) {
-  return AuthNotifier(ref.watch(authRepositoryProvider));
-});

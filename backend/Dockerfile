@@ -1,6 +1,6 @@
-# PulseCheck backend — development image.
+﻿# PulseCheck backend - development/production container.
 # One Gunicorn worker by contract: the APScheduler loop must run exactly once
-# (docs/architecture.md §1.2). Concurrency is provided by threads.
+# (docs/architecture.md A1.2). Concurrency is provided by threads.
 
 FROM python:3.12-slim
 
@@ -16,11 +16,10 @@ COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
+RUN chmod +x /app/start.sh
 
 EXPOSE 5000
 
 # --no-reload equivalent: no reloader, therefore no forked scheduler.
-CMD ["gunicorn", "--workers", "1", "--threads", "4", \
-     "--bind", "0.0.0.0:5000", \
-     "--access-logfile", "-", "--error-logfile", "-", \
-     "wsgi:app"]
+# PORT is provided by some hosts (e.g. Render); default 5000 for local/dev.
+CMD ["sh", "/app/start.sh"]

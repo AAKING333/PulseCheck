@@ -94,25 +94,40 @@ flutter run -d emulator-5554
 Default API base URL is already:
 `http://10.0.2.2:5000/api/v1`
 
-### Physical Android device (same Wi-Fi / LAN)
+### Physical Android device (same Wi-Fi / LAN, local backend)
 
 1. Find your PC LAN IP (example: `192.168.1.50`).
-2. Make sure Windows Firewall allows inbound TCP `5000` for your local network (Docker Desktop may prompt; otherwise add an inbound rule for TCP 5000 on Private network).
-3. Run Flutter with an explicit API base URL:
+2. Allow inbound TCP `5000` in Windows Firewall (Private network).
+3. Run/build with the PC URL:
 
 ```powershell
 flutter run -d <device-id> --dart-define=API_BASE_URL=http://<PC_LAN_IP>:5000/api/v1
 ```
 
-Example:
-```powershell
-flutter run -d <device-id> --dart-define=API_BASE_URL=http://192.168.1.50:5000/api/v1
-```
+Or set the Server URL inside the app on the login screen (tap `Server: ...`).
 
 Notes:
-- Phone and PC must be on the same network.
-- Backend must be running (`docker compose ps` shows healthy services).
-- `http://` is used for local development only.
+- Phone and PC must be on the same network for local-LAN mode.
+- Backend must be running (`docker compose ps`).
+
+### Public backend (recommended for real device use)
+
+This removes same-network dependency.
+
+1. Deploy backend publicly (Render blueprint included):
+   - Push this repo to GitHub.
+   - In Render, create a **Blueprint** from the repo (`render.yaml`).
+   - Render provisions Postgres + the API and sets `DATABASE_URL`/`SECRET_KEY`.
+2. Confirm health: `https://<your-api>.onrender.com/healthz`
+3. Point the app to that URL:
+   - In app: login screen -> tap `Server: ...` -> enter `https://<your-api>.onrender.com` (the app adds `/api/v1`), or
+   - Build APK with:
+
+```powershell
+flutter build apk --release --dart-define=API_BASE_URL=https://<your-api>.onrender.com/api/v1
+```
+
+Use HTTPS for public deployments.
 
 ### USB alternative (physical device)
 
@@ -120,7 +135,6 @@ Notes:
 adb reverse tcp:5000 tcp:5000
 flutter run -d <device-id> --dart-define=API_BASE_URL=http://127.0.0.1:5000/api/v1
 ```
-
 ## Build Android APK (release)
 
 ```powershell
@@ -150,3 +164,4 @@ docker compose exec backend python tests/test_stage2_e2e.py
 - Passwords are hashed with bcrypt.
 - JWTs are short-lived (24h) and scoped to API auth.
 - This repo is for local development/MVP learning; review before any production use.
+

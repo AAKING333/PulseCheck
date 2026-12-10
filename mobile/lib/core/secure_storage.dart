@@ -1,10 +1,11 @@
-import 'dart:convert';
+﻿import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 class SecureStorage {
   static const _tokenKey = 'pulsecheck.access_token';
   static const _userKey = 'pulsecheck.user';
+  static const _apiBaseUrlKey = 'pulsecheck.api_base_url';
 
   final FlutterSecureStorage _storage;
 
@@ -36,6 +37,18 @@ class SecureStorage {
     } catch (_) {
       return null;
     }
+  }
+
+  Future<void> saveApiBaseUrl(String value) async {
+    await _storage.write(key: _apiBaseUrlKey, value: value);
+  }
+
+  Future<String?> readApiBaseUrl() async {
+    return _storage.read(key: _apiBaseUrlKey);
+  }
+
+  Future<void> clearApiBaseUrl() async {
+    await _storage.delete(key: _apiBaseUrlKey);
   }
 
   Future<void> clearSession() async {

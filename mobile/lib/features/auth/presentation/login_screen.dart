@@ -1,6 +1,7 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/config.dart';
 import '../../../core/theme/colors.dart';
 import '../../../core/theme/typography.dart';
 import '../data/auth_notifier.dart';
@@ -37,11 +38,101 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         );
   }
 
+  Future<void> _editServerUrl() async {
+    final notifier = ref.read(authNotifierProvider.notifier);
+    final current = ref.read(authNotifierProvider).apiBaseUrl;
+    final controller = TextEditingController(text: current);
+    String? localError;
+
+    final result = await showDialog<String>(
+      context: context,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            return AlertDialog(
+              backgroundColor: AppColors.surface,
+              title: Text('Server URL', style: AppTypography.title),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Use your public backend URL (example: https://pulsecheck-api.onrender.com).',
+                    style: AppTypography.caption.copyWith(color: AppColors.textSecondary),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: controller,
+                    autofocus: true,
+                    keyboardType: TextInputType.url,
+                    style: AppTypography.body,
+                    decoration: InputDecoration(
+                      hintText: 'https://your-api.example.com',
+                      errorText: localError,
+                    ),
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop('__reset__'),
+                  child: const Text('Use default'),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton(
+                  onPressed: () {
+                    try {
+                      final normalized = AppConfig.normalizeApiBaseUrl(controller.text);
+                      Navigator.of(context).pop(normalized);
+                    } catch (e) {
+                      setModalState(() {
+                        localError = e is FormatException ? e.message : 'Invalid URL.';
+                      });
+                    }
+                  },
+                  child: const Text('Save'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    controller.dispose();
+    if (!mounted || result == null) return;
+
+    try {
+      if (result == '__reset__') {
+        await notifier.resetApiBaseUrl();
+      } else {
+        await notifier.updateApiBaseUrl(result);
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            result == '__reset__' ? 'Server URL reset to default.' : 'Server URL saved.',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e is FormatException ? e.message : 'Could not save server URL.')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final auth = ref.watch(authNotifierProvider);
     final isLoading = auth.isLoading;
     final errorMessage = auth.status == AuthStatus.error ? auth.message : null;
+    final serverLabel = AppConfig.serverLabel(auth.apiBaseUrl);
 
     return AuthScaffold(
       title: 'Sign in',
@@ -144,10 +235,28 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   : const Text('Sign in'),
             ),
             const SizedBox(height: 12),
-            Text(
-              'Using emulator default: 10.0.2.2:5000',
-              textAlign: TextAlign.center,
-              style: AppTypography.microMono.copyWith(color: AppColors.textMuted),
+            InkWell(
+              onTap: isLoading ? null : _editServerUrl,
+              borderRadius: BorderRadius.circular(8),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.dns_outlined, size: 14, color: AppColors.textMuted),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        'Server: $serverLabel (tap to change)',
+                        textAlign: TextAlign.center,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.microMono.copyWith(color: AppColors.textMuted),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ],
         ),
@@ -155,3 +264,4 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     );
   }
 }
+
